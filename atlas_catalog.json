@@ -1,0 +1,174 @@
+{
+  "metadata": {
+    "generated_at": "2026-05-05 22:55:19.301869",
+    "version": "1.0",
+    "project": "Fashion Trends Pipeline"
+  },
+  "entities": {
+    "scraper": {
+      "type": "Process",
+      "name": "Fashion Web Scraper",
+      "description": "Collecte automatique d articles fashion",
+      "technology": "Python + BeautifulSoup",
+      "sources": [
+        "https://www.businessoffashion.com",
+        "https://www.whowhatwear.com"
+      ],
+      "output": "Raw JSON articles",
+      "schedule": "Toutes les heures via Airflow"
+    },
+    "kafka": {
+      "type": "DataStream",
+      "name": "Kafka Fashion Stream",
+      "description": "Streaming des articles en temps reel",
+      "technology": "Apache Kafka",
+      "topic": "fashion-articles",
+      "broker": "localhost:9092",
+      "input": "Web Scraper",
+      "output": "MinIO Bronze"
+    },
+    "minio_bronze": {
+      "type": "DataSet",
+      "name": "Bronze Layer",
+      "description": "Articles bruts non transformes",
+      "technology": "MinIO",
+      "bucket": "bronze",
+      "format": "JSON",
+      "location": "localhost:9000/bronze",
+      "input": "Kafka Stream",
+      "output": "MinIO Silver"
+    },
+    "minio_silver": {
+      "type": "DataSet",
+      "name": "Silver Layer",
+      "description": "Articles nettoyes et normalises",
+      "technology": "MinIO",
+      "bucket": "silver",
+      "format": "JSON",
+      "location": "localhost:9000/silver",
+      "transformations": [
+        "Suppression balises HTML",
+        "Normalisation texte",
+        "Detection langue",
+        "Normalisation dates"
+      ],
+      "input": "Bronze Layer",
+      "output": "PostgreSQL Gold"
+    },
+    "postgres_gold": {
+      "type": "DataSet",
+      "name": "Gold Layer - Data Warehouse",
+      "description": "Tables analytiques pour analyse decisionnelle",
+      "technology": "PostgreSQL",
+      "database": "fashion_dw",
+      "host": "localhost:5433",
+      "tables": {
+        "articles": {
+          "description": "Table principale des articles",
+          "columns": [
+            "id",
+            "title",
+            "author",
+            "date",
+            "category",
+            "content",
+            "source",
+            "url",
+            "language",
+            "scraped_at"
+          ],
+          "row_count": 23
+        },
+        "fact_articles_par_jour": {
+          "description": "Articles groupes par jour",
+          "columns": [
+            "date",
+            "nb_articles"
+          ]
+        },
+        "fact_articles_par_theme": {
+          "description": "Articles groupes par theme",
+          "columns": [
+            "category",
+            "nb_articles"
+          ]
+        },
+        "fact_articles_par_source": {
+          "description": "Articles groupes par source et pays",
+          "columns": [
+            "source",
+            "nb_articles",
+            "pays"
+          ]
+        }
+      },
+      "input": "Silver Layer"
+    },
+    "airflow": {
+      "type": "Process",
+      "name": "Airflow Orchestrator",
+      "description": "Orchestration automatique du pipeline",
+      "technology": "Apache Airflow",
+      "dag_id": "fashion_pipeline",
+      "schedule": "@hourly",
+      "tasks": [
+        "scrape_and_transform",
+        "send_to_kafka"
+      ],
+      "ui": "http://localhost:8080"
+    },
+    "dashboard": {
+      "type": "DataVisualization",
+      "name": "Fashion Trends Dashboard",
+      "description": "Visualisation des tendances fashion",
+      "technology": "Streamlit",
+      "url": "http://localhost:8501",
+      "charts": [
+        "Articles par source",
+        "Distribution par langue",
+        "Evolution par jour",
+        "Top categories",
+        "Mots cles frequents"
+      ]
+    }
+  },
+  "lineage": [
+    "Web Sources → Scraper → Kafka → MinIO Bronze → MinIO Silver → PostgreSQL Gold → Dashboard"
+  ],
+  "data_quality": {
+    "checks": [
+      {
+        "name": "Article sans titre",
+        "status": "active"
+      },
+      {
+        "name": "Date manquante",
+        "status": "active"
+      },
+      {
+        "name": "Contenu trop court",
+        "status": "active"
+      }
+    ],
+    "dimensions": [
+      "Completude",
+      "Coherence",
+      "Validite"
+    ]
+  },
+  "statistics": {
+    "total_articles": 23,
+    "sources": [
+      "Business of Fashion",
+      "Who What Wear"
+    ],
+    "categories": [
+      "Fashion Business",
+      "Fashion"
+    ],
+    "languages": [
+      "en",
+      "other"
+    ]
+  }
+}
